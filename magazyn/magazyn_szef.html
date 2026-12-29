@@ -105,7 +105,16 @@ tr:hover .inl,.inl:hover{border-color:var(--border2);background:#fff}
 .modal-grid label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .modal-grid label.full{grid-column:1/-1}
 .modal-grid .s-input{height:38px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--text)}
-.modal-actions{display:flex;gap:10px;justify-content:flex-end}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;align-items:center}
+.modal-actions .spacer{flex:1}
+.btn-hide{height:32px;padding:0 12px;border:1px solid var(--danger);border-radius:7px;background:none;cursor:pointer;font-size:12px;color:var(--danger);font-family:inherit}
+.btn-hide:hover{background:var(--danger-light)}
+.btn-hide.restore{border-color:var(--accent);color:var(--accent)}
+.btn-hide.restore:hover{background:var(--accent-light)}
+.fab{position:fixed;right:20px;bottom:20px;z-index:200;height:46px;padding:0 20px;background:var(--accent);color:#fff;border:none;border-radius:23px;cursor:pointer;font-size:14px;font-weight:500;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.sep-hidden td{padding:14px 12px 6px;border-top:2px dashed var(--border2);font-size:11px;font-weight:700;letter-spacing:.07em;color:var(--danger);background:transparent!important}
+tr.row-hidden td{background:#fff5f5;opacity:.75}
+body{padding-bottom:80px}
 </style>
 </head>
 <body>
@@ -160,26 +169,7 @@ tr:hover .inl,.inl:hover{border-color:var(--border2);background:#fff}
 <div id="page-settings" class="page">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
     <h1 style="font-size:20px;font-weight:600">Produkty i progi zamówień</h1>
-    <div style="display:flex;gap:8px">
-      <button class="btn-refresh" id="btn-nieaktywne" onclick="toggleNieaktywne()">Pokaż nieaktywne</button>
-      <button class="btn-add" onclick="showAdd()">+ Dodaj produkt</button>
-    </div>
-  </div>
-  <div id="add-form" style="display:none" class="card">
-    <div class="card-title">Nowy produkt</div>
-    <div style="display:grid;grid-template-columns:1fr 90px 90px 130px;gap:10px;margin-bottom:12px">
-      <input class="s-input" style="height:38px;text-align:left" id="new-nazwa" placeholder="Nazwa produktu">
-      <input class="s-input" style="height:38px;text-align:left" id="new-poj"   placeholder="1L, 2kg...">
-      <input class="s-input" style="height:38px;text-align:left" id="new-jedn"  placeholder="szt, kg...">
-      <select class="s-input" style="height:38px" id="new-kat">
-        <option>Magazynek</option><option>Kuchnia</option><option>Bar</option>
-        <option>Alkohole</option><option>Syropy</option><option>Inne</option>
-      </select>
-    </div>
-    <div style="display:flex;gap:10px">
-      <button class="btn-save" onclick="addProduct()">Zapisz</button>
-      <button class="btn-sm"   onclick="hideAdd()">Anuluj</button>
-    </div>
+    <button class="btn-refresh" id="btn-nieaktywne" onclick="toggleNieaktywne()">Pokaż ukryte</button>
   </div>
   <div class="filter-bar" id="settings-filters"></div>
   <div id="settings-content"></div>
@@ -187,7 +177,7 @@ tr:hover .inl,.inl:hover{border-color:var(--border2);background:#fff}
 
 <div class="modal-bg" id="edit-modal" onclick="if(event.target===this)closeEdit()">
   <div class="modal">
-    <div class="modal-title">Edytuj produkt</div>
+    <div class="modal-title" id="ed-title">Edytuj produkt</div>
     <div class="modal-grid">
       <label class="full">Nazwa<input class="s-input" id="ed-nazwa"></label>
       <label>Pojemność<input class="s-input" id="ed-poj" placeholder="1L, 2kg..."></label>
@@ -197,11 +187,15 @@ tr:hover .inl,.inl:hover{border-color:var(--border2);background:#fff}
       <label>Cel<input class="s-input" id="ed-cel" type="number" min="0" step="0.1" placeholder="—"></label>
     </div>
     <div class="modal-actions">
+      <button class="btn-hide" id="ed-hide" onclick="toggleHideFromEdit()">Ukryj</button>
+      <span class="spacer"></span>
       <button class="btn-sm" onclick="closeEdit()">Anuluj</button>
       <button class="btn-add" onclick="saveEdit()">Zapisz</button>
     </div>
   </div>
 </div>
+
+<button class="fab" id="fab-add" onclick="openAdd()">+ Dodaj produkt</button>
 
 <div id="toast"></div>
 
@@ -222,6 +216,7 @@ function switchTab(tab,btn){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   btn.classList.add('active');
   document.getElementById('page-'+tab).classList.add('active');
+  document.getElementById('fab-add').style.display=tab==='order'?'none':'';
   if(tab==='boss')initBoss();
   if(tab==='order')loadOrderView();
   if(tab==='settings')loadSettings();
@@ -240,9 +235,10 @@ async function initBoss(){
   document.getElementById('boss-tbody').innerHTML='';
   document.getElementById('session-nav').style.display='none';
 
-  const{data:prods,error}=await sb.from('magazyn_produkty').select('*').eq('aktywny',true).order('kolejnosc');
+  const{data:prods,error}=await sb.from('magazyn_produkty').select('*').order('kolejnosc');
   if(error||!prods?.length){document.getElementById('boss-stats').innerHTML='<div class="empty">Brak produktów</div>';return;}
   allProducts=prods;
+  sortProducts();
 
   const{data:daty}=await sb.from('magazyn_stany').select('zapisano_o').order('zapisano_o',{ascending:false});
   if(!daty?.length){document.getElementById('boss-stats').innerHTML='<div class="empty">Brak wpisanych stanów</div>';renderFilters();return;}
@@ -296,7 +292,12 @@ let currentMap={};
 
 function esc(v){return String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
 
+function sortProducts(){
+  allProducts=[...allProducts.filter(p=>p.aktywny),...allProducts.filter(p=>!p.aktywny)];
+}
+
 function rowState(p,s){
+  if(!p.aktywny)return{key:'hid',status:'Ukryty',badge:'badge-ns',toOrder:'<span class="order-qty none">–</span>'};
   const ilosc=s!=null?parseFloat(s.ilosc):null;
   if(ilosc===null)return{key:'ns',status:'—',badge:'badge-ns',toOrder:'<span class="order-qty none">—</span>'};
   if(ilosc===0)return{key:'out',status:'Brak!',badge:'badge-out',toOrder:'<span class="order-qty">'+(p.cel_stan??'?')+' '+(p.jednostka||'')+'</span>'};
@@ -308,7 +309,15 @@ function renderTable(map){
   currentMap=map;
   const tbody=document.getElementById('boss-tbody');
   tbody.innerHTML='';
+  let sepDone=false;
   allProducts.forEach(p=>{
+    if(!p.aktywny&&!sepDone){
+      sepDone=true;
+      const sep=document.createElement('tr');
+      sep.className='sep-hidden';
+      sep.innerHTML='<td colspan="9">UKRYTE — niewidoczne dla pracowników</td>';
+      tbody.appendChild(sep);
+    }
     const s=map[p.id];
     const ilosc=s!=null?parseFloat(s.ilosc):null;
     const st=rowState(p,s);
@@ -321,6 +330,7 @@ function renderTable(map){
     const tr=document.createElement('tr');
     tr.dataset.cat=p.kategoria;
     tr.dataset.id=p.id;
+    if(!p.aktywny)tr.className='row-hidden';
     tr.innerHTML=
       '<td><span class="prod-name">'+p.nazwa+'</span>'+
         '<input class="inl cap" data-f="pojemnosc" value="'+esc(p.pojemnosc)+'" placeholder="pojemność…" onchange="inlineSave('+p.id+',this)"></td>'+
@@ -364,28 +374,65 @@ function numCell(v){
 const KATEGORIE=['Magazynek','Kuchnia','Bar','Alkohole','Syropy','Inne'];
 let editId=null;
 
-function openEdit(id){
-  const p=allProducts.find(x=>x.id===id);
-  if(!p)return;
-  editId=id;
+let addMode=false;
+
+function fillEditForm(p,defaultCat){
   document.getElementById('ed-nazwa').value=p.nazwa||'';
   document.getElementById('ed-poj').value=p.pojemnosc||'';
   document.getElementById('ed-jedn').value=p.jednostka||'';
   document.getElementById('ed-min').value=p.min_stan??'';
   document.getElementById('ed-cel').value=p.cel_stan??'';
   const cats=[...new Set([...KATEGORIE,...allProducts.map(x=>x.kategoria).filter(Boolean)])];
-  document.getElementById('ed-kat').innerHTML=cats.map(c=>'<option'+(c===p.kategoria?' selected':'')+'>'+esc(c)+'</option>').join('');
+  const cur=p.kategoria||defaultCat;
+  document.getElementById('ed-kat').innerHTML=cats.map(c=>'<option'+(c===cur?' selected':'')+'>'+esc(c)+'</option>').join('');
   document.getElementById('edit-modal').classList.add('show');
   document.getElementById('ed-nazwa').focus();
 }
+
+function openEdit(id){
+  const p=allProducts.find(x=>x.id===id);
+  if(!p)return;
+  editId=id;addMode=false;
+  document.getElementById('ed-title').textContent='Edytuj produkt';
+  const hb=document.getElementById('ed-hide');
+  hb.style.display='';
+  hb.textContent=p.aktywny?'Ukryj':'Przywróć';
+  hb.classList.toggle('restore',!p.aktywny);
+  fillEditForm(p);
+}
+
+function openAdd(){
+  editId=null;addMode=true;
+  document.getElementById('ed-title').textContent='Nowy produkt';
+  document.getElementById('ed-hide').style.display='none';
+  const cat=document.querySelector('#page-boss.active')&&activeFilter!=='Wszystkie'?activeFilter
+    :(settingsFilter!=='Wszystkie'&&document.querySelector('#page-settings.active')?settingsFilter:KATEGORIE[0]);
+  fillEditForm({},cat);
+}
+
 function closeEdit(){
   document.getElementById('edit-modal').classList.remove('show');
-  editId=null;
+  editId=null;addMode=false;
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editId!==null)closeEdit();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(editId!==null||addMode))closeEdit();});
+
+async function toggleHideFromEdit(){
+  if(editId===null)return;
+  const p=allProducts.find(x=>x.id===editId);
+  if(!p)return;
+  const newVal=!p.aktywny;
+  const{error}=await sb.from('magazyn_produkty').update({aktywny:newVal}).eq('id',editId);
+  if(error){toast('Błąd zapisu','error');return;}
+  p.aktywny=newVal;
+  closeEdit();
+  toast(newVal?'Produkt przywrócony':'Produkt ukryty — jest na dole listy','success');
+  sortProducts();
+  renderFilters();
+  renderTable(currentMap);
+}
 
 async function saveEdit(){
-  if(editId===null)return;
+  if(editId===null&&!addMode)return;
   const nazwa=document.getElementById('ed-nazwa').value.trim();
   if(!nazwa){toast('Nazwa nie może być pusta','error');return;}
   const num=id=>{const r=document.getElementById(id).value.trim().replace(',','.');return r===''?null:parseFloat(r);};
@@ -398,6 +445,16 @@ async function saveEdit(){
     kategoria:document.getElementById('ed-kat').value,
     min_stan:min,cel_stan:cel
   };
+  if(addMode){
+    const kolejnosc=Math.max(0,...allProducts.map(x=>x.kolejnosc||0))+1;
+    const{error:addErr}=await sb.from('magazyn_produkty').insert([{...upd,kolejnosc,aktywny:true}]);
+    if(addErr){toast('Błąd: '+addErr.message,'error');return;}
+    closeEdit();
+    toast('Dodano: '+nazwa,'success');
+    await initBoss();
+    if(document.querySelector('#page-settings.active'))loadSettings();
+    return;
+  }
   const{error}=await sb.from('magazyn_produkty').update(upd).eq('id',editId);
   if(error){toast('Błąd zapisu','error');return;}
   const p=allProducts.find(x=>x.id===editId);
@@ -410,7 +467,8 @@ async function saveEdit(){
 
 function renderStats(){
   let nOk=0,nLow=0,nOut=0,nNo=0;
-  allProducts.forEach(p=>{
+  const aktywne=allProducts.filter(p=>p.aktywny);
+  aktywne.forEach(p=>{
     const k=rowState(p,currentMap[p.id]).key;
     if(k==='ok')nOk++;else if(k==='low')nLow++;else if(k==='out')nOut++;else nNo++;
   });
@@ -419,7 +477,7 @@ function renderStats(){
     '<div class="stat-box warn"><div class="stat-val">'+nLow+'</div><div class="stat-lbl">Za mało</div></div>'+
     '<div class="stat-box danger"><div class="stat-val">'+nOut+'</div><div class="stat-lbl">Brak!</div></div>'+
     '<div class="stat-box grey"><div class="stat-val">'+nNo+'</div><div class="stat-lbl">Nie sprawdz.</div></div>'+
-    '<div class="stat-box"><div class="stat-val">'+allProducts.length+'</div><div class="stat-lbl">Produktów</div></div>';
+    '<div class="stat-box"><div class="stat-val">'+aktywne.length+'</div><div class="stat-lbl">Produktów</div></div>';
 }
 
 function renderFilters(){
@@ -434,9 +492,14 @@ function setFilter(cat){
   applyFilter();
 }
 function applyFilter(){
-  document.querySelectorAll('#boss-tbody tr').forEach(tr=>{
-    tr.style.display=(activeFilter==='Wszystkie'||tr.dataset.cat===activeFilter)?'':'none';
+  let hiddenShown=false;
+  document.querySelectorAll('#boss-tbody tr:not(.sep-hidden)').forEach(tr=>{
+    const show=activeFilter==='Wszystkie'||tr.dataset.cat===activeFilter;
+    tr.style.display=show?'':'none';
+    if(show&&tr.classList.contains('row-hidden'))hiddenShown=true;
   });
+  const sep=document.querySelector('#boss-tbody .sep-hidden');
+  if(sep)sep.style.display=hiddenShown?'':'none';
 }
 
 async function loadOrderView(){
@@ -476,7 +539,7 @@ let showNieaktywne=false;
 
 function toggleNieaktywne(){
   showNieaktywne=!showNieaktywne;
-  document.getElementById('btn-nieaktywne').textContent=showNieaktywne?'Ukryj nieaktywne':'Pokaż nieaktywne';
+  document.getElementById('btn-nieaktywne').textContent=showNieaktywne?'Schowaj ukryte':'Pokaż ukryte';
   document.querySelectorAll('.row-nieaktywny').forEach(el=>{
     el.style.display=showNieaktywne?'':'none';
   });
@@ -506,7 +569,7 @@ async function loadSettings(){
         ?'<div style="font-size:11px;color:var(--muted);margin-top:3px">aktywny</div>'
         :'<div style="font-size:11px;font-weight:700;color:var(--danger);margin-top:3px">● UKRYTY</div>';
       if(!p.aktywny&&aktywne.length>0&&data.filter(x=>x.kategoria===cat&&!x.aktywny)[0]?.id===p.id){
-        html+='<div class="sep-nieaktywne" style="display:none;border-top:2px dashed var(--border);margin:6px 0;font-size:11px;color:var(--muted);padding-top:6px;font-weight:600;letter-spacing:.05em">— NIEAKTYWNE —</div>';
+        html+='<div class="sep-nieaktywne" style="display:none;border-top:2px dashed var(--border);margin:6px 0;font-size:11px;color:var(--danger);padding-top:6px;font-weight:700;letter-spacing:.05em">UKRYTE</div>';
       }
       html+='<div class="'+rowClass+'"'+(p.aktywny?' style="'+rowStyle+'"':rowDisplay)+'>';
       html+='<div><input class="s-input" style="text-align:left" id="sn-'+p.id+'" value="'+n+'" placeholder="nazwa" onblur="saveRow('+p.id+',true)">'+statusHtml+'</div>';
@@ -514,7 +577,7 @@ async function loadSettings(){
       html+='<input class="s-input" style="text-align:left" id="sj-'+p.id+'" value="'+esc(p.jednostka)+'" placeholder="szt, 0.7L..." onblur="saveRow('+p.id+',true)">';
       html+='<input class="s-input" style="text-align:center" id="sm-'+p.id+'" value="'+(p.min_stan??'')+'" placeholder="—" type="number" min="0" step="0.1" onblur="saveRow('+p.id+',true)">';
       html+='<input class="s-input" style="text-align:center" id="sc-'+p.id+'" value="'+(p.cel_stan??'')+'" placeholder="—" type="number" min="0" step="0.1" onblur="saveRow('+p.id+',true)">';
-      html+='<div style="display:flex;gap:4px;flex-wrap:wrap;padding-top:2px"><button class="btn-save" onclick="saveRow('+p.id+')">Zapisz</button><button class="btn-sm" onclick="toggleActive('+p.id+','+p.aktywny+')">'+(p.aktywny?'Ukryj':'Pokaż')+'</button>'+(p.wygaszany?'<button class="btn-sm" style="color:var(--warn);border-color:var(--warn)" onclick="toggleWygaszany('+p.id+',true)">↩ Przywróć</button>':'<button class="btn-sm" onclick="toggleWygaszany('+p.id+',false)">⊘ Wygaś</button>')+'</div>';
+      html+='<div style="display:flex;gap:4px;flex-wrap:wrap;padding-top:2px"><button class="btn-save" onclick="saveRow('+p.id+')">Zapisz</button><button class="btn-sm" onclick="toggleActive('+p.id+','+p.aktywny+')">'+(p.aktywny?'Ukryj':'Przywróć')+'</button></div>';
       html+='</div>';
     });
     html+='</div>';
@@ -556,36 +619,10 @@ async function saveRow(id, silent=false){
   else if(!silent)toast('Zapisano ✓','success');
 }
 
-async function toggleWygaszany(id, cur){
-  const newVal = !cur;
-  const{data}=await sb.from('magazyn_produkty').select('kolejnosc').eq('id',id).single();
-  const newKolejnosc = (data?.kolejnosc||0) + (newVal ? 800 : -800);
-  const{error}=await sb.from('magazyn_produkty')
-    .update({wygaszany:newVal, kolejnosc:newKolejnosc}).eq('id',id);
-  if(error)toast('Błąd','error');
-  else{toast(newVal?'Wygaszono — produkt na dole listy':'Przywrócono produkt','success');loadSettings();}
-}
-
 async function toggleActive(id,cur){
   const{error}=await sb.from('magazyn_produkty').update({aktywny:!cur}).eq('id',id);
   if(error)toast('Błąd','error');
-  else{toast(cur?'Produkt ukryty':'Produkt aktywny','success');loadSettings();}
-}
-
-function showAdd(){document.getElementById('add-form').style.display='block';}
-function hideAdd(){document.getElementById('add-form').style.display='none';}
-
-async function addProduct(){
-  const nazwa=document.getElementById('new-nazwa').value.trim();
-  const poj=document.getElementById('new-poj').value.trim();
-  const jedn=document.getElementById('new-jedn').value.trim();
-  const kat=document.getElementById('new-kat').value;
-  if(!nazwa){toast('Wpisz nazwę produktu','error');return;}
-  const{error}=await sb.from('magazyn_produkty').insert([{nazwa,pojemnosc:poj,jednostka:jedn,kategoria:kat}]);
-  if(error){toast('Błąd: '+error.message,'error');return;}
-  toast('Dodano: '+nazwa,'success');
-  ['new-nazwa','new-poj','new-jedn'].forEach(i=>document.getElementById(i).value='');
-  hideAdd();loadSettings();
+  else{toast(cur?'Produkt ukryty':'Produkt przywrócony','success');loadSettings();}
 }
 
 initBoss();
